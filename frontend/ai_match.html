@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI对战 · 棋道</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{--wood:#C8A055;--wood-dark:#8B6914;--ink:#1a1008;--paper:#F5EDD6;--paper-dark:#EAD9B0;--red:#C0392B;}
+*{box-sizing:border-box;}
+body{font-family:'Noto Sans SC',sans-serif;background:var(--ink);color:var(--ink);margin:0;height:100vh;overflow:hidden;}
+h1,h2,h3{font-family:'Noto Serif SC',serif;}
+
+.layout{display:grid;grid-template-columns:220px 1fr 240px;height:100vh;}
+
+/* 左侧信息 */
+.panel-l{background:var(--paper-dark);border-right:2px solid var(--wood-dark);display:flex;flex-direction:column;}
+.panel-header{padding:12px 14px;background:var(--ink);color:var(--paper);font-family:'Noto Serif SC',serif;font-size:.82rem;letter-spacing:.15em;border-bottom:2px solid var(--wood-dark);}
+
+.player-card{margin:12px;border:2px solid var(--wood-dark);border-radius:4px;padding:12px;background:white;position:relative;}
+.player-card.active{border-color:var(--red);background:#fff8f8;}
+.player-card.active::before{content:'▶ 当前';position:absolute;top:-10px;left:8px;font-size:10px;background:var(--red);color:white;padding:1px 6px;border-radius:2px;letter-spacing:.1em;}
+.stone-dot{width:24px;height:24px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;}
+.stone-dot.black{background:radial-gradient(circle at 35% 35%,#666,#000);}
+.stone-dot.white{background:radial-gradient(circle at 35% 35%,#fff,#b0b0b0);border:1px solid #ccc;}
+
+.capture-count{font-size:22px;font-weight:700;font-family:'Noto Serif SC',serif;color:var(--ink);}
+.capture-label{font-size:11px;color:#888;letter-spacing:.1em;}
+
+.settings-block{margin:0 12px;padding:12px;border:1px solid var(--wood-dark);border-radius:3px;background:rgba(255,255,255,.5);}
+.settings-block label{font-size:12px;display:block;margin-bottom:4px;color:#555;letter-spacing:.05em;}
+select,input[type=range]{width:100%;margin-bottom:10px;border:1px solid var(--wood-dark);border-radius:3px;padding:4px 6px;font-family:inherit;font-size:13px;background:white;outline:none;}
+
+.btn{font-family:'Noto Serif SC',serif;border:2px solid;border-radius:3px;cursor:pointer;transition:all .15s;padding:8px 0;width:100%;font-size:13px;letter-spacing:.1em;margin:3px 0;}
+.btn:hover{transform:translateY(-1px);box-shadow:2px 2px 0 rgba(0,0,0,.3);}
+.btn-ink{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+.btn-wood{background:var(--wood);color:var(--ink);border-color:var(--wood-dark);}
+.btn-red{background:var(--red);color:#fff;border-color:#922b21;}
+.btn-ghost{background:transparent;color:var(--ink);border-color:var(--wood-dark);}
+.btn-ghost:hover{background:var(--ink);color:var(--paper);}
+
+/* 中间棋盘 */
+.panel-c{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#2a1a08;gap:10px;padding:10px;}
+#board-canvas{cursor:crosshair;display:block;border-radius:4px;}
+
+.turn-indicator{
+  font-family:'Noto Serif SC',serif;font-size:13px;letter-spacing:.15em;
+  padding:6px 20px;background:var(--paper-dark);border:2px solid var(--wood-dark);
+  border-radius:3px;color:var(--ink);
+}
+.turn-indicator.ai-turn{background:var(--ink);color:var(--paper);border-color:var(--wood);}
+
+/* 右侧对话/分析 */
+.panel-r{background:var(--paper);border-left:2px solid var(--wood-dark);display:flex;flex-direction:column;overflow:hidden;}
+.analysis-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;}
+.analysis-log::-webkit-scrollbar{width:4px;}
+.analysis-log::-webkit-scrollbar-thumb{background:var(--wood);}
+.log-entry{font-size:12px;padding:8px 10px;border-radius:3px;border-left:3px solid;line-height:1.6;}
+.log-ai{background:#fff;border-color:var(--wood);}
+.log-system{background:#f0ead0;border-color:var(--wood-dark);color:#666;}
+.log-move{background:#e8f4e8;border-color:#27AE60;color:#1a5c1a;}
+.log-error{background:#fde8e8;border-color:var(--red);color:#922b21;}
+.log-time{font-size:10px;color:#aaa;margin-bottom:3px;}
+.log-coord{font-weight:700;font-family:'Courier New',monospace;}
+
+/* 结果弹窗 */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(26,16,8,.85);z-index:100;
+  display:none;align-items:center;justify-content:center;
+}
+.modal-overlay.show{display:flex;}
+.modal{
+  background:var(--paper);border:3px solid var(--wood-dark);border-radius:4px;
+  padding:32px;max-width:360px;width:90%;position:relative;
+  box-shadow:8px 8px 0 rgba(0,0,0,.5);
+}
+.modal h2{font-family:'Noto Serif SC',serif;font-size:1.5rem;text-align:center;margin-bottom:16px;}
+.result-table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;}
+.result-table td{padding:6px 10px;border-bottom:1px solid var(--wood);}
+.result-table td:first-child{color:#666;font-size:12px;}
+.result-table td:last-child{font-weight:600;text-align:right;}
+
+/* AI思考提示 */
+.ai-thinking{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(26,16,8,.9);color:var(--paper);
+  padding:16px 28px;border-radius:4px;font-family:'Noto Serif SC',serif;
+  font-size:14px;letter-spacing:.15em;z-index:50;display:none;
+  border:1px solid var(--wood);
+}
+.ai-thinking.show{display:block;}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;}
+  .panel-l,.panel-r{max-height:160px;}
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ===== 左：玩家信息 & 设置 ===== -->
+  <div class="panel-l">
+    <div class="panel-header">⚔ AI对战模式</div>
+
+    <!-- 黑棋（玩家） -->
+    <div class="player-card active" id="card-black">
+      <div style="display:flex;align-items:center;margin-bottom:8px">
+        <span class="stone-dot black"></span>
+        <span style="font-family:'Noto Serif SC',serif;font-size:.9rem;font-weight:600" id="player-name-black">你</span>
+      </div>
+      <div class="flex items-end gap-2">
+        <div><div class="capture-count" id="cap-black">0</div><div class="capture-label">提子数</div></div>
+        <div style="flex:1;text-align:right;font-size:11px;color:#888" id="time-black">黑棋先行</div>
+      </div>
+    </div>
+
+    <!-- 白棋（AI） -->
+    <div class="player-card" id="card-white">
+      <div style="display:flex;align-items:center;margin-bottom:8px">
+        <span class="stone-dot white"></span>
+        <span style="font-family:'Noto Serif SC',serif;font-size:.9rem;font-weight:600">AI 棋手</span>
+      </div>
+      <div class="flex items-end gap-2">
+        <div><div class="capture-count" id="cap-white">0</div><div class="capture-label">提子数</div></div>
+        <div style="flex:1;text-align:right;font-size:11px;color:#888" id="time-white"></div>
+      </div>
+    </div>
+
+    <!-- 游戏设置 -->
+    <div class="settings-block mt-2">
+      <label>棋盘大小</label>
+      <select id="board-size">
+        <option value="9">9路（入门）</option>
+        <option value="13">13路（进阶）</option>
+        <option value="19" selected>19路（标准）</option>
+      </select>
+      <label>AI难度</label>
+      <select id="difficulty">
+        <option value="easy">简单 🌱</option>
+        <option value="normal" selected>普通 ⚡</option>
+        <option value="hard">困难 🔥</option>
+      </select>
+    </div>
+
+    <div style="padding:8px 12px;flex:1;display:flex;flex-direction:column;justify-content:flex-end">
+      <button class="btn btn-ink" onclick="newGame()">🎮 新局开始</button>
+      <button class="btn btn-wood" onclick="passMove()">⏭ 虚手（Pass）</button>
+      <button class="btn btn-ghost" onclick="resignGame()">🏳 认输</button>
+      <button class="btn btn-ghost" onclick="estimateScore()">🔢 估算形势</button>
+      <a href="index.html" style="display:block">
+        <button class="btn btn-ghost">← 返回主页</button>
+      </a>
+    </div>
+  </div>
+
+  <!-- ===== 中：棋盘 ===== -->
+  <div class="panel-c" style="position:relative">
+    <canvas id="board-canvas"></canvas>
+    <div class="turn-indicator" id="turn-indicator">黑棋先行，请落子</div>
+    <div class="ai-thinking" id="ai-thinking">🤖 AI思考中…</div>
+  </div>
+
+  <!-- ===== 右：分析日志 ===== -->
+  <div class="panel-r">
+    <div class="panel-header">📊 对局记录</div>
+    <div class="analysis-log" id="analysis-log">
+      <div class="log-entry log-system">
+        <div class="log-time">提示</div>
+        游戏尚未开始，点击"新局开始"。
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 结果弹窗 -->
+<div class="modal-overlay" id="result-modal">
+  <div class="modal">
+    <h2 id="result-title">对局结束</h2>
+    <table class="result-table" id="result-table"></table>
+    <button class="btn btn-ink" onclick="newGame();document.getElementById('result-modal').classList.remove('show')">再来一局</button>
+    <button class="btn btn-ghost" style="margin-top:6px"
+            onclick="document.getElementById('result-modal').classList.remove('show')">查看棋盘</button>
+  </div>
+</div>
+
+<script src="/static/board.js"></script>
+<script>
+const API = window.location.origin;
+const currentUser = localStorage.getItem('go_current_user') || '棋手';
+
+let board = null;
+let gameId = null;
+let gameState = null;
+let gameOver = false;
+let moveHistory = [];
+
+// 初始化：优先恢复已有对局
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('board-size').addEventListener('change', () => newGame());
+  document.querySelector('#card-black span:nth-child(2)').textContent = currentUser;
+  restoreGame();
+});
+
+// ── 恢复对局 ──
+async function restoreGame(){
+  const savedId = localStorage.getItem('go_ai_match_game_id');
+  const savedSize = parseInt(localStorage.getItem('go_ai_match_size')) || 19;
+  if(!savedId){ newGame(); return; }
+  try {
+    const res = await fetch(`${API}/api/game/${savedId}`);
+    if(!res.ok) throw new Error('game not found');
+    const gs = await res.json();
+    gameId = savedId;
+    gameState = gs;
+    gameOver = false;
+    moveHistory = [];
+    const size = gs.size;
+    document.getElementById('board-size').value = size;
+
+    // 重建棋盘
+    if(board && board.size !== size){
+      board = new GoBoard('board-canvas', size, { onMove: handlePlayerMove, interactive: true });
+    } else if(!board){
+      board = new GoBoard('board-canvas', size, { onMove: handlePlayerMove, interactive: true });
+    } else { board.reset(); }
+
+    // 恢复棋子
+    for(let r=0; r<size; r++){
+      for(let c=0; c<size; c++){
+        if(gs.board[r][c]) board.stones[r][c] = gs.board[r][c];
+      }
+    }
+    board.currentPlayer = gs.current_player;
+    board.render();
+    updateUI();
+    const who = gs.current_player===1 ? '⚫ 黑棋' : '⚪ 白棋';
+    addLog('system', `对局已恢复，${size}路棋盘，轮到${who}。`);
+    // 如果轮到白棋（AI），自动请求 AI 落子
+    if(gs.current_player === 2){
+      board.setInteractive(false);
+      await requestAIMove();
+    }
+  } catch(e){
+    localStorage.removeItem('go_ai_match_game_id');
+    localStorage.removeItem('go_ai_match_size');
+    newGame();
+  }
+}
+
+// ── 新局 ──
+async function newGame(){
+  const size = parseInt(document.getElementById('board-size').value);
+  try {
+    const res = await fetch(`${API}/api/game/new`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({size, mode:'ai'})
+    });
+    const data = await res.json();
+    gameId = data.game_id;
+    gameState = data.game_state;
+    gameOver = false;
+    moveHistory = [];
+    localStorage.setItem('go_ai_match_game_id', gameId);
+    localStorage.setItem('go_ai_match_size', size);
+
+    // 初始化棋盘
+    if(board) board.reset();
+    else {
+      board = new GoBoard('board-canvas', size, {
+        onMove: handlePlayerMove,
+        interactive: true
+      });
+    }
+    if(board.size !== size){
+      board = new GoBoard('board-canvas', size, {
+        onMove: handlePlayerMove,
+        interactive: true
+      });
+    } else { board.reset(); }
+
+    updateUI();
+    addLog('system', `新局开始！${size}路棋盘，${document.getElementById('difficulty').selectedOptions[0].text}`);
+    addLog('system', '你执黑先行，请点击棋盘落子。');
+  } catch(e){
+    addLog('error', '无法连接后端：' + e.message);
+  }
+}
+
+// ── 玩家落子 ──
+async function handlePlayerMove(row, col){
+  if(gameOver || !gameId) return;
+  if(gameState.current_player !== 1){ addLog('error','还没轮到你'); return; }
+
+  board.setInteractive(false);
+  try {
+    const res = await fetch(`${API}/api/game/${gameId}/move`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({row, col})
+    });
+    const data = await res.json();
+    if(!data.ok){ addLog('error', data.message); board.setInteractive(true); return; }
+
+    gameState = data.game_state;
+    syncBoard(data, row, col, 1);
+    const cols = 'ABCDEFGHJKLMNOPQRST';
+    const coord = `${cols[col]}${row+1}`;
+    moveHistory.push(`黑${coord}`);
+    addLog('move', `⚫ 黑棋落子 <span class="log-coord">${coord}</span>${data.captured?.length?` (提${data.captured.length}子)`:''}`);
+
+    updateUI();
+    // 轮到AI
+    await requestAIMove();
+  } catch(e){ addLog('error','落子失败：'+e.message); board.setInteractive(true); }
+}
+
+// ── AI落子 ──
+async function requestAIMove(){
+  if(gameOver) return;
+  setAIThinking(true);
+  updateTurnIndicator(true);
+  await sleep(300);
+  try {
+    const res = await fetch(`${API}/api/ai-move`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        game_id: gameId,
+        board_state: gameState.board,
+        move_history: moveHistory,
+        difficulty: document.getElementById('difficulty').value
+      })
+    });
+    const data = await res.json();
+    if(data.game_state) gameState = data.game_state;
+
+    if(!data.ok){
+      addLog('error', `AI落子无效(${data.move})：${data.message||'未知错误'}，重试中...`);
+      // AI 着法无效（后端已回退），重新请求
+      await requestAIMove();
+      return;
+    }
+
+    if(data.move === 'pass'){
+      addLog('ai',`🤖 AI虚手。${data.reason||''}`);
+      moveHistory.push('白pass');
+      if(data.game_over){ showResult(); return; }
+    } else {
+      const rc = coordToRC(data.move, gameState.board.length);
+      if(rc) {
+        board.placeStone(rc.row, rc.col, 2);
+        board.lastMove = {row:rc.row, col:rc.col, color:2};
+        board.render();
+        if(data.captured?.length){
+          data.captured.forEach(([r,c]) => { board.stones[r][c]=0; });
+          board.render();
+        }
+      }
+      moveHistory.push(`白${data.move}`);
+      addLog('ai', `🤖 AI落子 <span class="log-coord">${data.move}</span>　${data.reason||''}`);
+    }
+    updateUI();
+    updateTurnIndicator(false);
+  } catch(e){ addLog('error','AI落子失败：'+e.message); }
+  setAIThinking(false);
+  board.setInteractive(true);
+}
+
+// ── 虚手 ──
+async function passMove(){
+  if(gameOver||!gameId) return;
+  if(gameState.current_player!==1){addLog('error','还没轮到你');return;}
+  try {
+    const res = await fetch(`${API}/api/game/${gameId}/pass`,{method:'POST'});
+    const data = await res.json();
+    gameState = data.game_state;
+    moveHistory.push('黑pass');
+    addLog('move','⚫ 黑棋虚手');
+    if(data.game_over){ showResult(data.result); return; }
+    await requestAIMove();
+  } catch(e){ addLog('error','虚手失败：'+e.message); }
+}
+
+// ── 认输 ──
+function resignGame(){
+  if(!gameId||gameOver) return;
+  gameOver = true;
+  board.setInteractive(false);
+  addLog('system','⚫ 黑棋认输，白棋胜！');
+  showResult({winner:'白',reason:'黑棋认输',black_score:0,white_score:0});
+}
+
+// ── 估算形势 ──
+async function estimateScore(){
+  if(!gameId) return;
+  try {
+    const res = await fetch(`${API}/api/game/${gameId}/score`,{method:'POST'});
+    const data = await res.json();
+    addLog('system',
+      `📊 当前形势估算：` +
+      `黑地${data.black_territory} + 提子${data.black_captures} = ${data.black_score}目；` +
+      `白地${data.white_territory} + 提子${data.white_captures} + 贴目${data.komi} = ${data.white_score.toFixed(1)}目。` +
+      `当前领先：${data.winner}棋`
+    );
+  } catch(e){ addLog('error','形势估算失败'); }
+}
+
+// ── UI更新 ──
+function syncBoard(data, row, col, color){
+  board.stones[row][col] = color;
+  board.lastMove = {row, col, color};
+  if(data.captured?.length){
+    data.captured.forEach(([r,c]) => { board.stones[r][c]=0; });
+  }
+  board.currentPlayer = data.game_state?.current_player || (3-color);
+  board.render();
+}
+
+function updateUI(){
+  if(!gameState) return;
+  document.getElementById('cap-black').textContent = gameState.captures?.[1] ?? 0;
+  document.getElementById('cap-white').textContent = gameState.captures?.[2] ?? 0;
+  const isBlackTurn = gameState.current_player===1;
+  document.getElementById('card-black').classList.toggle('active', isBlackTurn);
+  document.getElementById('card-white').classList.toggle('active', !isBlackTurn);
+  document.getElementById('time-black').textContent = `第${Math.ceil((gameState.move_count+1)/2)}手`;
+  document.getElementById('time-white').textContent = gameState.ko_point ? '⚡打劫' : '';
+}
+
+function updateTurnIndicator(isAI){
+  const el = document.getElementById('turn-indicator');
+  el.textContent = isAI ? '🤖 AI思考中…' : '⚫ 黑棋，请落子';
+  el.classList.toggle('ai-turn', isAI);
+}
+
+function setAIThinking(v){
+  document.getElementById('ai-thinking').classList.toggle('show', v);
+}
+
+function showResult(result){
+  gameOver = true;
+  board.setInteractive(false);
+  if(!result) {
+    fetch(`${API}/api/game/${gameId}/score`,{method:'POST'})
+      .then(r=>r.json()).then(r=>showResult(r)).catch(()=>{});
+    return;
+  }
+  const modal = document.getElementById('result-modal');
+  document.getElementById('result-title').textContent =
+    `${result.winner}棋获胜！${result.reason?'（'+result.reason+'）':''}`;
+  const rows = [
+    ['黑棋目数', result.black_score ?? '-'],
+    ['白棋目数', result.white_score?.toFixed?.(1) ?? '-'],
+    ['贴目', result.komi ?? '-'],
+    ['黑棋提子', result.black_captures ?? '-'],
+    ['白棋提子', result.white_captures ?? '-'],
+  ];
+  document.getElementById('result-table').innerHTML =
+    rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  modal.classList.add('show');
+}
+
+function addLog(type, html){
+  const el = document.createElement('div');
+  el.className = `log-entry log-${type}`;
+  const now = new Date().toLocaleTimeString('zh-CN');
+  el.innerHTML = `<div class="log-time">${now}</div>${html}`;
+  const log = document.getElementById('analysis-log');
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+}
+
+function coordToRC(coord, size){
+  if(!coord||coord.toUpperCase()==='PASS') return null;
+  const cols = 'ABCDEFGHJKLMNOPQRST';
+  const col = cols.indexOf(coord[0].toUpperCase());
+  const row = parseInt(coord.slice(1)) - 1;
+  if(col<0||isNaN(row)||row<0||row>=size||col>=size) return null;
+  return {row, col};
+}
+
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+</script>
+</body>
+</html>

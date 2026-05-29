@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI教学模式 · 棋道</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- marked.js for Markdown rendering -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+:root {
+  --wood:#C8A055; --wood-dark:#8B6914; --ink:#1a1008;
+  --paper:#F5EDD6; --paper-dark:#EAD9B0; --red:#C0392B;
+}
+* { box-sizing:border-box; }
+body { font-family:'Noto Sans SC',sans-serif; background:#1a1008; color:#1a1008; margin:0; }
+
+.layout { display:grid; grid-template-columns:260px 1fr 280px; height:100vh; gap:0; }
+
+/* 左侧进度面板 */
+.panel-left {
+  background:#EAD9B0; border-right:2px solid var(--wood-dark);
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.panel-header {
+  padding:14px 16px; background:var(--ink); color:var(--paper);
+  font-family:'Noto Serif SC',serif; font-size:.85rem; letter-spacing:.15em;
+  display:flex; align-items:center; gap:8px; border-bottom:2px solid var(--wood-dark);
+}
+.lesson-item {
+  padding:10px 14px; border-bottom:1px solid rgba(139,105,20,.2);
+  cursor:pointer; transition:background .15s; font-size:13px;
+  display:flex; align-items:center; gap:8px;
+}
+.lesson-item:hover { background:rgba(200,160,85,.25); }
+.lesson-item.active { background:var(--ink); color:var(--paper); }
+.lesson-item.done::after { content:'✓'; margin-left:auto; color:var(--wood-dark); font-size:11px; }
+
+/* 中间对话区 */
+.panel-center {
+  display:flex; flex-direction:column; background:#F5EDD6; overflow:hidden;
+}
+.chat-header {
+  padding:12px 20px; background:var(--ink); color:var(--paper);
+  display:flex; align-items:center; justify-content:space-between;
+  border-bottom:2px solid var(--wood-dark); flex-shrink:0;
+}
+.chat-messages {
+  flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:16px;
+}
+.chat-messages::-webkit-scrollbar { width:5px; }
+.chat-messages::-webkit-scrollbar-thumb { background:var(--wood); border-radius:3px; }
+
+.msg { max-width:88%; }
+.msg-ai { align-self:flex-start; }
+.msg-user { align-self:flex-end; }
+.msg-bubble {
+  padding:12px 16px; border-radius:4px; font-size:14px; line-height:1.75;
+  border:1px solid;
+}
+.msg-ai .msg-bubble {
+  background:white; border-color:var(--wood); border-radius:2px 8px 8px 8px;
+}
+.msg-user .msg-bubble {
+  background:var(--ink); color:var(--paper); border-color:var(--ink);
+  border-radius:8px 2px 8px 8px;
+}
+.msg-label { font-size:11px; color:#888; margin-bottom:4px; letter-spacing:.1em; }
+.msg-user .msg-label { text-align:right; }
+
+/* Markdown 内渲染 */
+.msg-bubble h1,.msg-bubble h2,.msg-bubble h3 {
+  font-family:'Noto Serif SC',serif; font-weight:600; margin:.5em 0 .3em;
+  color:var(--ink);
+}
+.msg-bubble h2 { font-size:1rem; border-bottom:1px solid var(--wood); padding-bottom:4px; }
+.msg-bubble h3 { font-size:.92rem; }
+.msg-bubble ul,.msg-bubble ol { padding-left:1.4em; margin:.4em 0; }
+.msg-bubble li { margin:.2em 0; }
+.msg-bubble code {
+  background:#f0e8d0; padding:1px 5px; border-radius:3px;
+  font-family:'Courier New',monospace; font-size:12px;
+}
+.msg-bubble pre code { display:block; padding:10px; background:#1a1008; color:#EAD9B0; overflow-x:auto; }
+.msg-bubble strong { color:var(--red); }
+.msg-bubble blockquote {
+  border-left:3px solid var(--wood); margin:.5em 0; padding:.3em .8em;
+  color:#555; background:rgba(200,160,85,.1);
+}
+
+.typing-dot {
+  display:inline-block; width:7px; height:7px; border-radius:50%;
+  background:var(--wood-dark); margin:0 2px;
+  animation:bounce .9s infinite ease-in-out;
+}
+.typing-dot:nth-child(2) { animation-delay:.2s; }
+.typing-dot:nth-child(3) { animation-delay:.4s; }
+@keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-8px)} }
+
+.chat-input-bar {
+  padding:14px 16px; background:var(--paper-dark);
+  border-top:2px solid var(--wood-dark); flex-shrink:0;
+  display:flex; gap:8px; align-items:flex-end;
+}
+textarea {
+  flex:1; resize:none; border:2px solid var(--wood-dark); border-radius:3px;
+  padding:9px 12px; font-family:inherit; font-size:14px; background:white;
+  outline:none; line-height:1.5; max-height:120px; min-height:42px;
+}
+textarea:focus { border-color:var(--ink); }
+.btn-send {
+  background:var(--ink); color:var(--paper); border:none; border-radius:3px;
+  padding:9px 18px; font-family:'Noto Serif SC',serif; font-size:14px;
+  cursor:pointer; transition:all .15s; white-space:nowrap; height:42px;
+}
+.btn-send:hover { background:var(--wood-dark); }
+.btn-send:disabled { opacity:.5; cursor:not-allowed; }
+
+/* 右侧笔记面板 */
+.panel-right {
+  background:#EAD9B0; border-left:2px solid var(--wood-dark);
+  display:flex; flex-direction:column; overflow:hidden;
+}
+#progress-content {
+  flex:1; overflow-y:auto; padding:14px;
+  font-size:12px; line-height:1.7; white-space:pre-wrap;
+  font-family:'Courier New',monospace; color:#3a2a0a;
+}
+#progress-content::-webkit-scrollbar { width:4px; }
+#progress-content::-webkit-scrollbar-thumb { background:var(--wood); }
+.note-actions { padding:10px 12px; border-top:1px solid var(--wood-dark); display:flex; gap:6px; }
+.btn-sm {
+  padding:5px 12px; font-size:12px; border:1px solid var(--wood-dark);
+  border-radius:3px; cursor:pointer; background:white; font-family:inherit;
+  transition:all .1s;
+}
+.btn-sm:hover { background:var(--wood); }
+
+/* 回首页 */
+.back-btn {
+  font-size:12px; color:var(--paper); opacity:.7; text-decoration:none;
+  letter-spacing:.05em; display:flex; align-items:center; gap:4px;
+}
+.back-btn:hover { opacity:1; }
+
+/* 快捷提问 */
+.quick-btns { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 10px; flex-shrink:0; }
+.quick-btn {
+  font-size:11px; padding:4px 10px; border:1px solid var(--wood-dark);
+  border-radius:12px; background:white; cursor:pointer; color:var(--ink);
+  transition:all .1s;
+}
+.quick-btn:hover { background:var(--ink); color:var(--paper); }
+
+/* 响应式 */
+@media(max-width:900px) {
+  .layout { grid-template-columns:1fr; grid-template-rows:auto 1fr auto; }
+  .panel-left,.panel-right { max-height:180px; }
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ===== 左：课程列表 ===== -->
+  <div class="panel-left">
+    <div class="panel-header">📚 课程进度</div>
+    <div id="lesson-list" style="flex:1;overflow-y:auto;">
+      <!-- 动态生成 -->
+    </div>
+    <div style="padding:10px 12px;border-top:1px solid var(--wood-dark)">
+      <div style="font-size:11px;color:#888;text-align:center;letter-spacing:.1em" id="lesson-stat"></div>
+    </div>
+  </div>
+
+  <!-- ===== 中：对话区 ===== -->
+  <div class="panel-center">
+    <div class="chat-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="font-size:1.3rem">🎓</span>
+        <div>
+          <div style="font-family:'Noto Serif SC',serif;font-size:.95rem;letter-spacing:.1em" id="lesson-title-bar">AI围棋教学</div>
+          <div style="font-size:11px;opacity:.6;margin-top:1px" id="user-bar-label"></div>
+        </div>
+      </div>
+      <a href="index.html" class="back-btn">← 返回</a>
+    </div>
+
+    <div class="chat-messages" id="chat-messages"></div>
+
+    <!-- 快捷提问 -->
+    <div class="quick-btns" id="quick-btns">
+      <button class="quick-btn" onclick="quickAsk('请详细解释一下')">详细解释</button>
+      <button class="quick-btn" onclick="quickAsk('给我出一道练习题')">出练习题</button>
+      <button class="quick-btn" onclick="quickAsk('下一课')">下一课 →</button>
+      <button class="quick-btn" onclick="quickAsk('我还不太明白，请换个方式讲解')">再讲一遍</button>
+      <button class="quick-btn" onclick="quickAsk('这个知识点有什么实战技巧？')">实战技巧</button>
+    </div>
+
+    <div class="chat-input-bar">
+      <textarea id="user-input" placeholder="输入你的问题，或说"下一课"继续学习…" rows="1"
+        onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+      <button class="btn-send" id="send-btn" onclick="sendMessage()">发送</button>
+    </div>
+  </div>
+
+  <!-- ===== 右：笔记/进度 ===== -->
+  <div class="panel-right">
+    <div class="panel-header">📝 学习笔记</div>
+    <div id="progress-content">读取中…</div>
+    <div class="note-actions">
+      <button class="btn-sm" onclick="saveCurrentNote()">💾 保存笔记</button>
+      <button class="btn-sm" onclick="appendAINote()">➕ 记录本课</button>
+      <button class="btn-sm" onclick="loadProgress()">🔄 刷新</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="/static/board.js"></script>
+<script>
+const API = window.location.origin;
+const currentUser = localStorage.getItem('go_current_user') || 'guest';
+let currentLesson = 1;
+let chatHistory = [];
+let isStreaming = false;
+let progressContent = '';
+
+// 课程大纲
+const LESSONS = [
+  { id:1, title:'围棋起源与棋盘', icon:'🏛' },
+  { id:2, title:'棋子与基本规则', icon:'⚫' },
+  { id:3, title:'气与提子', icon:'💨' },
+  { id:4, title:'吃子练习', icon:'🎯' },
+  { id:5, title:'眼位与活棋', icon:'👁' },
+  { id:6, title:'真眼与假眼', icon:'🔍' },
+  { id:7, title:'征子与接不归', icon:'⛓' },
+  { id:8, title:'打劫', icon:'⚔' },
+  { id:9, title:'布局基础：角星位', icon:'🌟' },
+  { id:10,title:'中盘战斗入门', icon:'⚡' },
+  { id:11,title:'官子计算', icon:'🧮' },
+  { id:12,title:'数目与判断胜负', icon:'🏆' },
+];
+
+// ── 初始化 ──
+(function init(){
+  document.getElementById('user-bar-label').textContent = `棋手：${currentUser}`;
+  renderLessonList();
+  loadProgress();
+  // 读取上次学到第几课
+  const saved = localStorage.getItem(`go_lesson_${currentUser}`);
+  if(saved) currentLesson = parseInt(saved)||1;
+  selectLesson(currentLesson);
+})();
+
+function renderLessonList(){
+  const el = document.getElementById('lesson-list');
+  el.innerHTML = LESSONS.map(l =>
+    `<div class="lesson-item ${l.id===currentLesson?'active':''}" id="lesson-item-${l.id}"
+          onclick="selectLesson(${l.id})">
+      <span>${l.icon}</span>
+      <span style="flex:1">${l.id}. ${l.title}</span>
+    </div>`
+  ).join('');
+  document.getElementById('lesson-stat').textContent =
+    `第 ${currentLesson} / ${LESSONS.length} 课`;
+}
+
+function selectLesson(id){
+  currentLesson = id;
+  localStorage.setItem(`go_lesson_${currentUser}`, id);
+  document.querySelectorAll('.lesson-item').forEach(el => el.classList.remove('active'));
+  document.getElementById(`lesson-item-${id}`)?.classList.add('active');
+  const lesson = LESSONS.find(l=>l.id===id);
+  document.getElementById('lesson-title-bar').textContent =
+    `${lesson.icon} ${lesson.title}`;
+  document.getElementById('lesson-stat').textContent =
+    `第 ${id} / ${LESSONS.length} 课`;
+  // 清空对话，重新开课
+  chatHistory = [];
+  document.getElementById('chat-messages').innerHTML = '';
+  startLesson(lesson);
+}
+
+function startLesson(lesson){
+  chatHistory = [];
+  const prompt = `请开始教学第${lesson.id}课：《${lesson.title}》。
+请用生动有趣的方式讲解，包含：
+1. 本课核心概念
+2. 具体例子说明
+3. 1道思考练习题
+4. 本课要点总结（Markdown格式）`;
+  sendToAI(prompt, true);
+}
+
+// ── 消息发送 ──
+async function sendMessage(){
+  const input = document.getElementById('user-input');
+  const text = input.value.trim();
+  if(!text || isStreaming) return;
+  input.value = '';
+  autoResize(input);
+  appendUserMsg(text);
+  chatHistory.push({role:'user', content:text});
+  await sendToAI(text, false);
+}
+
+async function sendToAI(userText, isSystemStart){
+  if(isStreaming) return;
+  isStreaming = true;
+  document.getElementById('send-btn').disabled = true;
+
+  if(!isSystemStart){
+    // 已由 sendMessage 添加
+  }
+
+  // 显示打字动画
+  const typingId = 'typing-' + Date.now();
+  appendTyping(typingId);
+
+  // 构建消息
+  const messages = isSystemStart
+    ? [{role:'user', content:userText}]
+    : chatHistory.slice(-10); // 保留最近10轮上下文
+
+  const lessonCtx = progressContent.slice(0,500);
+
+  try {
+    const res = await fetch(`${API}/api/teach/stream`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        username: currentUser,
+        messages,
+        lesson_context: lessonCtx
+      })
+    });
+
+    // 移除打字动画，建立AI消息容器
+    removeElement(typingId);
+    const aiMsgId = 'ai-msg-' + Date.now();
+    appendAIMsgContainer(aiMsgId);
+    const bubbleEl = document.getElementById(aiMsgId);
+
+    let fullText = '';
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buffer += decoder.decode(value, {stream:true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for(const line of lines){
+        const trimmed = line.trim();
+        if(!trimmed.startsWith('data:')) continue;
+        const dataStr = trimmed.slice(5).trim();
+        if(dataStr === '[DONE]') break;
+        try {
+          const obj = JSON.parse(dataStr);
+          if(obj.delta){ fullText += obj.delta; }
+          if(obj.error){ fullText += `\n⚠ 错误：${obj.error}`; }
+        } catch(e){}
+      }
+      // 实时渲染 Markdown
+      bubbleEl.innerHTML = marked.parse(fullText + '▌');
+      scrollToBottom();
+    }
+    bubbleEl.innerHTML = marked.parse(fullText);
+    chatHistory.push({role:'assistant', content:fullText});
+    scrollToBottom();
+
+  } catch(e) {
+    removeElement(typingId);
+    appendAIError('连接失败：' + e.message + '。请确认后端已启动。');
+  }
+
+  isStreaming = false;
+  document.getElementById('send-btn').disabled = false;
+}
+
+function quickAsk(text){
+  document.getElementById('user-input').value = text;
+  sendMessage();
+}
+
+// ── DOM 操作 ──
+function appendUserMsg(text){
+  const el = document.createElement('div');
+  el.className = 'msg msg-user';
+  el.innerHTML = `<div class="msg-label">你</div>
+    <div class="msg-bubble">${escHtml(text)}</div>`;
+  document.getElementById('chat-messages').appendChild(el);
+  scrollToBottom();
+}
+
+function appendAIMsgContainer(id){
+  const el = document.createElement('div');
+  el.className = 'msg msg-ai';
+  el.innerHTML = `<div class="msg-label">棋道先生 🎓</div>
+    <div class="msg-bubble" id="${id}"></div>`;
+  document.getElementById('chat-messages').appendChild(el);
+  scrollToBottom();
+  return el;
+}
+
+function appendTyping(id){
+  const el = document.createElement('div');
+  el.className = 'msg msg-ai'; el.id = id;
+  el.innerHTML = `<div class="msg-label">棋道先生 🎓</div>
+    <div class="msg-bubble">
+      <span class="typing-dot"></span>
+      <span class="typing-dot"></span>
+      <span class="typing-dot"></span>
+    </div>`;
+  document.getElementById('chat-messages').appendChild(el);
+  scrollToBottom();
+}
+
+function appendAIError(msg){
+  const el = document.createElement('div');
+  el.className = 'msg msg-ai';
+  el.innerHTML = `<div class="msg-label">系统</div>
+    <div class="msg-bubble" style="background:#fff0f0;border-color:#e74c3c;color:#c0392b">${escHtml(msg)}</div>`;
+  document.getElementById('chat-messages').appendChild(el);
+  scrollToBottom();
+}
+
+function removeElement(id){
+  document.getElementById(id)?.remove();
+}
+
+function scrollToBottom(){
+  const c = document.getElementById('chat-messages');
+  c.scrollTop = c.scrollHeight;
+}
+
+// ── 进度/笔记 ──
+async function loadProgress(){
+  try {
+    const res = await fetch(`${API}/api/progress/${currentUser}`);
+    const data = await res.json();
+    progressContent = data.content || '';
+    document.getElementById('progress-content').textContent = progressContent;
+  } catch(e){
+    document.getElementById('progress-content').textContent = '⚠ 读取进度失败';
+  }
+}
+
+async function saveCurrentNote(){
+  const text = document.getElementById('progress-content').textContent;
+  try {
+    await fetch(`${API}/api/progress/${currentUser}`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({content: text})
+    });
+    showToast('📝 笔记已保存');
+  } catch(e){ showToast('保存失败'); }
+}
+
+async function appendAINote(){
+  const lesson = LESSONS.find(l=>l.id===currentLesson);
+  const note = `\n## 第${currentLesson}课：${lesson.title}\n> 学习时间：${new Date().toLocaleString('zh-CN')}\n\n当前关卡：第${currentLesson}课\n`;
+  try {
+    await fetch(`${API}/api/progress/${currentUser}/append`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({note})
+    });
+    await loadProgress();
+    showToast('✅ 已记录学习进度');
+  } catch(e){ showToast('记录失败'); }
+}
+
+// ── 工具 ──
+function handleKey(e){
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); }
+}
+function autoResize(el){
+  el.style.height='auto';
+  el.style.height = Math.min(el.scrollHeight, 120)+'px';
+}
+function escHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let toastTimer;
+function showToast(msg){
+  clearTimeout(toastTimer);
+  let t = document.getElementById('__toast');
+  if(!t){
+    t = document.createElement('div');
+    t.id = '__toast';
+    t.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:#1a1008;color:#F5EDD6;padding:9px 20px;border-radius:4px;font-size:13px;z-index:999;transition:transform .3s;border:1px solid #C8A055';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  setTimeout(()=>t.style.transform='translateX(-50%) translateY(0)',10);
+  toastTimer = setTimeout(()=>t.style.transform='translateX(-50%) translateY(80px)',2500);
+}
+</script>
+</body>
+</html>

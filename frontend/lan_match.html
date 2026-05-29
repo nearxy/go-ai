@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>局域网对战 · 棋道</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{--wood:#C8A055;--wood-dark:#8B6914;--ink:#1a1008;--paper:#F5EDD6;--paper-dark:#EAD9B0;--red:#C0392B;--green:#27AE60;}
+*{box-sizing:border-box;}
+body{font-family:'Noto Sans SC',sans-serif;background:var(--ink);color:var(--ink);margin:0;height:100vh;overflow:hidden;}
+
+.layout{display:grid;grid-template-columns:240px 1fr 260px;height:100vh;}
+
+.panel-header{padding:12px 14px;background:var(--ink);color:var(--paper);font-family:'Noto Serif SC',serif;font-size:.82rem;letter-spacing:.15em;border-bottom:2px solid var(--wood-dark);flex-shrink:0;}
+.panel-l{background:var(--paper-dark);border-right:2px solid var(--wood-dark);display:flex;flex-direction:column;overflow:hidden;}
+.panel-c{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#2a1a08;gap:10px;padding:10px;position:relative;}
+.panel-r{background:var(--paper);border-left:2px solid var(--wood-dark);display:flex;flex-direction:column;overflow:hidden;}
+
+/* ─ 连接区 ─ */
+.connect-section{padding:14px;display:flex;flex-direction:column;gap:10px;}
+.connect-section label{font-size:12px;color:#666;letter-spacing:.05em;display:block;margin-bottom:3px;}
+input[type=text]{width:100%;border:2px solid var(--wood-dark);border-radius:3px;padding:8px 10px;font-family:inherit;font-size:13px;background:white;outline:none;}
+input[type=text]:focus{border-color:var(--ink);}
+.btn{font-family:'Noto Serif SC',serif;border:2px solid;border-radius:3px;cursor:pointer;transition:all .15s;padding:8px 12px;font-size:13px;letter-spacing:.1em;width:100%;margin-top:3px;}
+.btn:hover{transform:translateY(-1px);box-shadow:2px 2px 0 rgba(0,0,0,.3);}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;}
+.btn-ink{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+.btn-wood{background:var(--wood);color:var(--ink);border-color:var(--wood-dark);}
+.btn-red{background:var(--red);color:#fff;border-color:#922b21;}
+.btn-ghost{background:transparent;color:var(--ink);border-color:var(--wood-dark);}
+.btn-ghost:hover{background:var(--ink);color:var(--paper);}
+.btn-green{background:var(--green);color:#fff;border-color:#1e8449;}
+
+/* ─ 玩家状态 ─ */
+.player-slot{
+  margin:0 12px; padding:10px 12px;border:2px solid var(--wood-dark);border-radius:3px;
+  background:white;display:flex;align-items:center;gap:8px;
+}
+.player-slot.me{border-color:var(--green);background:#f0fff4;}
+.player-slot.waiting{border-style:dashed;background:transparent;justify-content:center;color:#aaa;font-size:12px;}
+.slot-stone{width:20px;height:20px;border-radius:50%;flex-shrink:0;}
+.slot-stone.black{background:radial-gradient(circle at 35% 35%,#555,#000);}
+.slot-stone.white{background:radial-gradient(circle at 35% 35%,#fff,#aaa);border:1px solid #ccc;}
+.slot-name{font-family:'Noto Serif SC',serif;font-size:.85rem;font-weight:600;}
+.slot-badge{font-size:10px;padding:2px 6px;border-radius:2px;margin-left:auto;}
+.badge-me{background:var(--green);color:#fff;}
+.badge-turn{background:var(--red);color:#fff;}
+
+/* ─ 状态指示 ─ */
+.status-bar{
+  padding:8px 14px;background:var(--ink);color:var(--paper);font-size:12px;
+  letter-spacing:.1em;text-align:center;flex-shrink:0;border-top:1px solid var(--wood);
+}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle;}
+.dot.green{background:#27AE60;box-shadow:0 0 6px #27AE60;}
+.dot.yellow{background:#F39C12;box-shadow:0 0 6px #F39C12;animation:blink .8s infinite;}
+.dot.red{background:var(--red);}
+@keyframes blink{50%{opacity:.3;}}
+
+/* ─ 棋盘区 ─ */
+#board-canvas{cursor:crosshair;display:block;border-radius:4px;}
+.turn-badge{
+  font-family:'Noto Serif SC',serif;font-size:13px;letter-spacing:.15em;
+  padding:6px 20px;background:var(--paper-dark);border:2px solid var(--wood-dark);
+  border-radius:3px;
+}
+.turn-badge.my-turn{background:#27AE60;color:white;border-color:#1e8449;}
+.turn-badge.opp-turn{background:var(--ink);color:var(--paper);border-color:var(--wood);}
+.turn-badge.waiting{background:var(--wood);color:var(--ink);}
+
+/* ─ 聊天区 ─ */
+.chat-area{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;}
+.chat-area::-webkit-scrollbar{width:4px;}
+.chat-area::-webkit-scrollbar-thumb{background:var(--wood);}
+.chat-msg{font-size:12px;padding:6px 9px;border-radius:3px;border-left:3px solid;}
+.chat-msg.system{background:#f0ead0;border-color:var(--wood-dark);color:#555;}
+.chat-msg.me{background:white;border-color:var(--green);}
+.chat-msg.opp{background:white;border-color:var(--wood);}
+.chat-msg.move-log{background:#e8f4e8;border-color:#27AE60;font-family:'Courier New',monospace;}
+.chat-msg.error{background:#fde8e8;border-color:var(--red);color:#922b21;}
+.chat-time{font-size:10px;color:#aaa;margin-right:5px;}
+.chat-sender{font-weight:600;margin-right:5px;}
+
+.chat-input-bar{
+  padding:10px;border-top:1px solid var(--wood-dark);flex-shrink:0;
+  display:flex;gap:6px;background:var(--paper-dark);
+}
+.chat-input-bar input{flex:1;font-size:13px;}
+.chat-input-bar button{
+  padding:6px 12px;background:var(--ink);color:var(--paper);border:none;border-radius:3px;
+  cursor:pointer;font-family:'Noto Serif SC',serif;font-size:12px;white-space:nowrap;
+}
+
+/* ─ 连接前覆盖层 ─ */
+#connect-overlay{
+  position:absolute;inset:0;background:rgba(26,16,8,.95);z-index:50;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  padding:24px;
+}
+#connect-overlay.hidden{display:none;}
+.overlay-card{
+  background:var(--paper);border:3px solid var(--wood-dark);border-radius:4px;
+  padding:28px;width:100%;max-width:340px;box-shadow:6px 6px 0 rgba(0,0,0,.5);
+}
+.overlay-card h2{font-family:'Noto Serif SC',serif;font-size:1.2rem;letter-spacing:.2em;margin-bottom:16px;text-align:center;}
+
+/* ─ 结果弹窗 ─ */
+.modal-overlay{position:fixed;inset:0;background:rgba(26,16,8,.85);z-index:100;display:none;align-items:center;justify-content:center;}
+.modal-overlay.show{display:flex;}
+.modal{background:var(--paper);border:3px solid var(--wood-dark);border-radius:4px;padding:28px;max-width:340px;width:90%;box-shadow:8px 8px 0 rgba(0,0,0,.5);}
+.modal h2{font-family:'Noto Serif SC',serif;font-size:1.4rem;text-align:center;margin-bottom:14px;}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;}
+  .panel-l,.panel-r{max-height:160px;}
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- ===== 左面板 ===== -->
+  <div class="panel-l">
+    <div class="panel-header">🌐 局域网对战</div>
+
+    <!-- 玩家槽 -->
+    <div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+      <div class="player-slot" id="slot-black">
+        <span class="slot-stone black"></span>
+        <span class="slot-name" id="slot-name-black">—</span>
+        <span class="slot-badge badge-turn" id="slot-tag-black" style="display:none">行棋</span>
+      </div>
+      <div class="player-slot waiting" id="slot-white">
+        <span class="slot-stone white"></span>
+        <span class="slot-name" id="slot-name-white">等待对手…</span>
+        <span class="slot-badge badge-turn" id="slot-tag-white" style="display:none">行棋</span>
+      </div>
+    </div>
+
+    <div style="border-top:1px solid var(--wood-dark);padding:12px;display:flex;flex-direction:column;gap:4px">
+      <button class="btn btn-wood" onclick="passMove()" id="btn-pass" disabled>⏭ 虚手</button>
+      <button class="btn btn-ghost" onclick="resignGame()" id="btn-resign" disabled>🏳 认输</button>
+      <button class="btn btn-ghost" onclick="disconnectRoom()">⏏ 离开房间</button>
+      <a href="index.html"><button class="btn btn-ghost">← 返回主页</button></a>
+    </div>
+
+    <div style="flex:1"></div>
+    <div class="status-bar" id="status-bar">
+      <span class="dot yellow" id="status-dot"></span>
+      <span id="status-text">未连接</span>
+    </div>
+  </div>
+
+  <!-- ===== 中：棋盘 ===== -->
+  <div class="panel-c">
+    <canvas id="board-canvas"></canvas>
+    <div class="turn-badge waiting" id="turn-badge">等待连接…</div>
+
+    <!-- 连接前覆盖层 -->
+    <div id="connect-overlay">
+      <div style="color:var(--paper);font-family:'Noto Serif SC',serif;font-size:1.5rem;letter-spacing:.3em;text-align:center">
+        局域网对战<br/><span style="font-size:.7rem;opacity:.6;letter-spacing:.2em">LAN Match</span>
+      </div>
+      <div class="overlay-card">
+        <h2>加入 / 创建房间</h2>
+        <label style="font-size:12px;color:#666;display:block;margin-bottom:4px">棋手名称</label>
+        <input type="text" id="ov-username" placeholder="你的名字" style="margin-bottom:10px"/>
+        <label style="font-size:12px;color:#666;display:block;margin-bottom:4px">房间号（任意字符）</label>
+        <input type="text" id="ov-roomid" placeholder="例如：room123" style="margin-bottom:10px"/>
+        <label style="font-size:12px;color:#666;display:block;margin-bottom:4px">棋盘大小</label>
+        <select id="ov-size" style="width:100%;margin-bottom:14px;border:2px solid var(--wood-dark);border-radius:3px;padding:6px;font-family:inherit;background:white;outline:none;">
+          <option value="9">9路</option>
+          <option value="13">13路</option>
+          <option value="19" selected>19路</option>
+        </select>
+        <button class="btn btn-ink" onclick="joinRoom()" id="btn-join">进入对局</button>
+        <div style="font-size:11px;color:#888;margin-top:10px;text-align:center;line-height:1.6">
+          两位玩家输入相同房间号即可联机<br/>先加入者执黑棋
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 右：聊天 ===== -->
+  <div class="panel-r">
+    <div class="panel-header">💬 对局聊天</div>
+    <div class="chat-area" id="chat-area"></div>
+    <div class="chat-input-bar">
+      <input type="text" id="chat-input" placeholder="发送消息…" maxlength="80"
+             onkeydown="if(event.key==='Enter') sendChat()"/>
+      <button onclick="sendChat()">发送</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结果弹窗 -->
+<div class="modal-overlay" id="result-modal">
+  <div class="modal">
+    <h2 id="result-title">对局结束</h2>
+    <div id="result-body" style="font-size:13px;line-height:1.8;margin-bottom:18px;color:#555"></div>
+    <button class="btn btn-ink" onclick="document.getElementById('result-modal').classList.remove('show')">确认</button>
+  </div>
+</div>
+
+<script src="/static/board.js"></script>
+<script>
+const API_HTTP = window.location.origin;
+const API_WS   = (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host;
+
+let ws = null;
+let board = null;
+let myColor = null;       // 1=黑, 2=白
+let myPlayerId = null;
+let roomId = null;
+let myName = '';
+let gameActive = false;
+let currentPlayer = 1;
+
+// 预填用户名
+const savedUser = localStorage.getItem('go_current_user') || '';
+if(savedUser) document.getElementById('ov-username').value = savedUser;
+
+// ── 加入房间 ──
+function joinRoom(){
+  const nameEl = document.getElementById('ov-username');
+  const roomEl = document.getElementById('ov-roomid');
+  myName = nameEl.value.trim() || '棋手';
+  roomId = roomEl.value.trim() || 'room' + Math.floor(Math.random()*9999);
+  if(!roomId){ addChat('system','请输入房间号'); return; }
+
+  myPlayerId = myName + '_' + Date.now().toString(36);
+  const size = document.getElementById('ov-size').value;
+
+  setStatus('yellow', '连接中…');
+  document.getElementById('btn-join').disabled = true;
+
+  const wsUrl = `${API_WS}/ws/room/${roomId}/${encodeURIComponent(myPlayerId)}`;
+  ws = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    setStatus('green','已连接');
+    document.getElementById('connect-overlay').classList.add('hidden');
+    initBoard(parseInt(size));
+    addChat('system',`已连接到房间 [${roomId}]，等待对手加入…`);
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    handleWsMessage(msg);
+  };
+
+  ws.onerror = () => { setStatus('red','连接失败'); addChat('error','WebSocket连接失败，请检查后端'); };
+  ws.onclose = () => {
+    setStatus('red','已断开'); gameActive=false;
+    addChat('system','与服务器的连接已断开。');
+    document.getElementById('btn-pass').disabled = true;
+    document.getElementById('btn-resign').disabled = true;
+  };
+}
+
+// ── WebSocket 消息处理 ──
+function handleWsMessage(msg){
+  switch(msg.type){
+    case 'joined':
+      myColor = msg.color;
+      const colorName = myColor===1?'黑棋⚫':'白棋⚪';
+      addChat('system', `你是 ${colorName}（${myName}）。玩家数：${msg.player_count}/2`);
+      updateSlot(myColor, myName, true);
+      updateTurnBadge();
+      break;
+
+    case 'game_start':
+      gameActive = true;
+      currentPlayer = 1;
+      document.getElementById('btn-pass').disabled = false;
+      document.getElementById('btn-resign').disabled = false;
+      addChat('system','🎮 双方已就位！黑棋先行。');
+      updateTurnBadge();
+      if(msg.game_state) syncBoardFromState(msg.game_state);
+      break;
+
+    case 'move':
+      currentPlayer = msg.game_state?.current_player ?? (3-msg.color);
+      board.placeStone(msg.row, msg.col, msg.color);
+      board.lastMove = {row:msg.row, col:msg.col, color:msg.color};
+      if(msg.captured?.length){
+        msg.captured.forEach(([r,c])=>{board.stones[r][c]=0;});
+      }
+      board.render();
+      const colChar = 'ABCDEFGHJKLMNOPQRST'[msg.col];
+      const coord = `${colChar}${msg.row+1}`;
+      const who = msg.color===1?'⚫黑':'⚪白';
+      addChat('move-log', `${who} ${coord}${msg.captured?.length?` (提${msg.captured.length}子)`:''}`);
+      updateTurnBadge();
+      updateSlotTurn();
+      break;
+
+    case 'pass':
+      currentPlayer = msg.game_state?.current_player ?? (3-(msg.color||1));
+      addChat('system', `${msg.color===1?'⚫黑':'⚪白'} 虚手`);
+      updateTurnBadge();
+      break;
+
+    case 'player_left':
+      addChat('system', `⚠ ${msg.message}`);
+      setStatus('yellow','对手已离开');
+      gameActive = false;
+      break;
+
+    case 'game_over':
+      gameActive = false;
+      board.setInteractive(false);
+      document.getElementById('btn-pass').disabled = true;
+      document.getElementById('btn-resign').disabled = true;
+      const r = msg.result || {};
+      addChat('system', `🏁 对局结束！${r.winner}棋获胜${r.reason?' ('+r.reason+')':''}`);
+      document.getElementById('result-title').textContent = `${r.winner}棋获胜！`;
+      document.getElementById('result-body').innerHTML =
+        (r.reason ? `<p>原因：${r.reason}</p>` : '') +
+        (r.black_score != null ?
+          `<p>黑棋：${r.black_score}目　白棋：${r.white_score?.toFixed?.(1)}目</p>` : '');
+      document.getElementById('result-modal').classList.add('show');
+      break;
+
+    case 'chat':
+      const isMe = msg.player_id === myPlayerId;
+      addChat(isMe?'me':'opp', msg.message, isMe?'你':msg.player_id.split('_')[0]);
+      break;
+
+    case 'error':
+      addChat('error', msg.message);
+      break;
+  }
+}
+
+// ── 落子 ──
+function initBoard(size){
+  board = new GoBoard('board-canvas', size, {
+    onMove: handleMove,
+    interactive: true
+  });
+}
+
+function handleMove(row, col){
+  if(!gameActive || !ws || ws.readyState!==WebSocket.OPEN) return;
+  if(currentPlayer !== myColor){
+    addChat('error','还没轮到你'); return;
+  }
+  ws.send(JSON.stringify({type:'move', row, col}));
+}
+
+function passMove(){
+  if(!gameActive||!ws) return;
+  if(currentPlayer!==myColor){addChat('error','还没轮到你');return;}
+  ws.send(JSON.stringify({type:'pass'}));
+}
+
+function resignGame(){
+  if(!ws||!gameActive) return;
+  if(confirm('确定认输？')) ws.send(JSON.stringify({type:'resign'}));
+}
+
+function sendChat(){
+  const el = document.getElementById('chat-input');
+  const text = el.value.trim();
+  if(!text||!ws||ws.readyState!==WebSocket.OPEN) return;
+  ws.send(JSON.stringify({type:'chat', message:text}));
+  el.value='';
+}
+
+function disconnectRoom(){
+  if(ws) ws.close();
+  location.reload();
+}
+
+// ── UI 辅助 ──
+function syncBoardFromState(state){
+  if(!board) return;
+  board.stones = state.board.map(r=>[...r]);
+  board.currentPlayer = state.current_player;
+  board.render();
+}
+
+function updateSlot(color, name, isMe){
+  const id = color===1?'black':'white';
+  const el = document.getElementById(`slot-${id}`);
+  el.classList.remove('waiting');
+  if(isMe) el.classList.add('me');
+  document.getElementById(`slot-name-${id}`).textContent = name;
+}
+
+function updateSlotTurn(){
+  [1,2].forEach(c=>{
+    const id=c===1?'black':'white';
+    const tag = document.getElementById(`slot-tag-${id}`);
+    tag.style.display = currentPlayer===c ? 'inline-block':'none';
+  });
+}
+
+function updateTurnBadge(){
+  const el = document.getElementById('turn-badge');
+  if(!gameActive){
+    el.className='turn-badge waiting'; el.textContent='等待对手…'; return;
+  }
+  if(currentPlayer===myColor){
+    el.className='turn-badge my-turn';
+    el.textContent= myColor===1?'⚫ 你的回合（黑棋）':'⚪ 你的回合（白棋）';
+    board.setInteractive(true);
+    board.currentPlayer = myColor;
+  } else {
+    el.className='turn-badge opp-turn';
+    el.textContent='等待对手落子…';
+    board.setInteractive(false);
+  }
+  updateSlotTurn();
+}
+
+function setStatus(color, text){
+  const dot = document.getElementById('status-dot');
+  dot.className = `dot ${color}`;
+  document.getElementById('status-text').textContent = text;
+}
+
+function addChat(type, text, sender=''){
+  const el = document.createElement('div');
+  el.className = `chat-msg ${type}`;
+  const now = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  el.innerHTML = `<span class="chat-time">${now}</span>`
+    + (sender?`<span class="chat-sender">${sender}：</span>`:'')
+    + escHtml(text);
+  const area = document.getElementById('chat-area');
+  area.appendChild(el);
+  area.scrollTop = area.scrollHeight;
+}
+
+function escHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>棋道 · AI围棋教学系统</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --wood: #C8A055; --wood-dark: #8B6914; --ink: #1a1008;
+    --paper: #F5EDD6; --paper-dark: #EAD9B0; --red: #C0392B;
+    --green: #27AE60; --blue: #2471A3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  h1,h2,h3 { font-family: 'Noto Serif SC', serif; }
+
+  /* 背景纹理 */
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(180,140,60,.08) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(180,140,60,.08) 40px);
+  }
+
+  .card {
+    background: var(--paper);
+    border: 2px solid var(--wood-dark);
+    border-radius: 4px;
+    box-shadow: 6px 6px 0 rgba(0,0,0,.4);
+    position: relative;
+  }
+  .card::before {
+    content:''; position:absolute; inset:3px; border:1px solid rgba(139,105,20,.3);
+    border-radius:2px; pointer-events:none;
+  }
+
+  .btn {
+    font-family:'Noto Serif SC',serif; font-weight:600; letter-spacing:.1em;
+    border:2px solid; border-radius:3px; cursor:pointer; transition:all .15s;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  .btn:hover { transform:translateY(-2px); box-shadow:3px 3px 0 rgba(0,0,0,.3); }
+  .btn:active { transform:translateY(0); box-shadow:none; }
+  .btn-primary { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .btn-wood   { background:var(--wood); color:var(--ink); border-color:var(--wood-dark); }
+  .btn-red    { background:var(--red); color:#fff; border-color:#922b21; }
+  .btn-ghost  { background:transparent; color:var(--ink); border-color:var(--ink); }
+  .btn-ghost:hover { background:var(--ink); color:var(--paper); }
+
+  .mode-card {
+    background: var(--paper-dark); border:2px solid var(--wood-dark);
+    border-radius:4px; padding:24px; cursor:pointer;
+    transition:all .2s; text-decoration:none; color:var(--ink);
+    display:block; position:relative; overflow:hidden;
+  }
+  .mode-card::after {
+    content:''; position:absolute; inset:0; background:var(--wood);
+    opacity:0; transition:opacity .2s;
+  }
+  .mode-card:hover { transform:translateY(-3px); box-shadow:5px 5px 0 rgba(0,0,0,.4); }
+  .mode-card:hover::after { opacity:.08; }
+  .mode-icon { font-size:2.5rem; line-height:1; margin-bottom:12px; display:block; }
+
+  input[type=text] {
+    background:white; border:2px solid var(--wood-dark); border-radius:3px;
+    padding:10px 14px; font-family:inherit; font-size:15px; width:100%; outline:none;
+    transition:border-color .15s;
+  }
+  input[type=text]:focus { border-color:var(--ink); }
+
+  .user-chip {
+    display:inline-flex; align-items:center; gap:8px;
+    background:var(--paper-dark); border:2px solid var(--wood-dark);
+    border-radius:20px; padding:6px 14px; cursor:pointer;
+    font-family:'Noto Serif SC',serif; font-size:14px;
+    transition:all .15s;
+  }
+  .user-chip:hover { background:var(--wood); border-color:var(--wood-dark); }
+  .user-chip.active { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+
+  .stamp {
+    display:inline-block; border:3px solid var(--red); border-radius:4px;
+    color:var(--red); font-family:'Noto Serif SC',serif; font-weight:700;
+    padding:4px 10px; transform:rotate(-8deg); font-size:13px; letter-spacing:.15em;
+    opacity:.85;
+  }
+
+  .divider {
+    display:flex; align-items:center; gap:12px; color:var(--wood-dark);
+    font-size:12px; letter-spacing:.2em;
+  }
+  .divider::before,.divider::after {
+    content:''; flex:1; height:1px; background:var(--wood-dark); opacity:.5;
+  }
+
+  #toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(80px);
+    background:var(--ink); color:var(--paper); padding:10px 22px;
+    border-radius:4px; font-size:14px; z-index:1000; transition:transform .3s;
+    border:1px solid var(--wood);
+  }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body class="relative z-10">
+
+<div class="min-h-screen flex flex-col items-center justify-center p-4 py-10">
+
+  <!-- 标题区 -->
+  <div class="text-center mb-8 relative z-10">
+    <div class="flex items-center justify-center gap-3 mb-2">
+      <span style="font-size:2.8rem">⚫</span>
+      <h1 style="font-size:2.6rem;color:#F5EDD6;letter-spacing:.25em;text-shadow:2px 2px 0 #8B6914">棋道</h1>
+      <span style="font-size:2.8rem">⚪</span>
+    </div>
+    <p style="color:#C8A055;letter-spacing:.3em;font-size:.9rem;font-family:'Noto Serif SC',serif">AI 围棋教学与对战系统</p>
+    <div class="flex justify-center mt-3">
+      <span class="stamp">围棋·智慧·传承</span>
+    </div>
+  </div>
+
+  <!-- 主卡片 -->
+  <div class="card w-full max-w-2xl p-8 relative z-10">
+
+    <!-- 用户区 -->
+    <div id="section-user">
+      <h2 style="font-size:1.15rem;letter-spacing:.15em;margin-bottom:16px;color:var(--ink)">
+        ◈ 选择或创建棋手
+      </h2>
+
+      <!-- 已有用户列表 -->
+      <div id="user-list" class="flex flex-wrap gap-2 mb-4 min-h-[38px]">
+        <span style="color:#999;font-size:13px;align-self:center">读取用户中…</span>
+      </div>
+
+      <div class="divider mb-4">新增棋手</div>
+
+      <div class="flex gap-3">
+        <input type="text" id="new-username" placeholder="输入棋手名称（2-16字）" maxlength="16"
+               onkeydown="if(event.key==='Enter') createUser()"/>
+        <button class="btn btn-primary px-5 py-2 text-sm whitespace-nowrap" onclick="createUser()">
+          ＋ 创建
+        </button>
+      </div>
+
+      <!-- 当前用户 -->
+      <div id="current-user-bar" class="hidden mt-5 flex items-center justify-between
+           bg-amber-50 border border-amber-300 rounded p-3">
+        <div class="flex items-center gap-2">
+          <span style="font-size:1.3rem">🎌</span>
+          <span id="current-user-name" style="font-family:'Noto Serif SC',serif;font-size:1rem;font-weight:600"></span>
+          <span style="font-size:11px;color:#888;margin-left:4px">当前棋手</span>
+        </div>
+        <div id="user-level" style="font-size:12px;color:var(--wood-dark)"></div>
+      </div>
+    </div>
+
+    <!-- 模式选择 -->
+    <div id="section-modes" class="hidden mt-8">
+      <h2 style="font-size:1.15rem;letter-spacing:.15em;margin-bottom:16px;color:var(--ink)">
+        ◈ 选择对局模式
+      </h2>
+      <div class="grid grid-cols-1 gap-4" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+
+        <a href="ai_teach.html" class="mode-card" onclick="saveUser()">
+          <span class="mode-icon">📚</span>
+          <h3 style="font-size:1rem;font-weight:600;letter-spacing:.1em;margin-bottom:6px">AI 教学模式</h3>
+          <p style="font-size:12px;color:#666;line-height:1.6">从零开始，系统学习围棋规则、布局与技巧。AI教练全程陪伴。</p>
+          <div style="margin-top:12px">
+            <span style="font-size:11px;background:var(--ink);color:var(--paper);
+                  padding:2px 8px;border-radius:2px;letter-spacing:.1em">新手推荐</span>
+          </div>
+        </a>
+
+        <a href="ai_match.html" class="mode-card" onclick="saveUser()">
+          <span class="mode-icon">🤖</span>
+          <h3 style="font-size:1rem;font-weight:600;letter-spacing:.1em;margin-bottom:6px">AI 对战模式</h3>
+          <p style="font-size:12px;color:#666;line-height:1.6">与 AI 棋手对弈，支持 9/13/19 路棋盘，多种难度选择。</p>
+          <div style="margin-top:12px">
+            <span style="font-size:11px;background:var(--blue);color:#fff;
+                  padding:2px 8px;border-radius:2px;letter-spacing:.1em">自由对局</span>
+          </div>
+        </a>
+
+        <a href="lan_match.html" class="mode-card" onclick="saveUser()">
+          <span class="mode-icon">🌐</span>
+          <h3 style="font-size:1rem;font-weight:600;letter-spacing:.1em;margin-bottom:6px">局域网对战</h3>
+          <p style="font-size:12px;color:#666;line-height:1.6">与同局域网好友实时对弈，创建或加入棋局房间。</p>
+          <div style="margin-top:12px">
+            <span style="font-size:11px;background:var(--green);color:#fff;
+                  padding:2px 8px;border-radius:2px;letter-spacing:.1em">双人联机</span>
+          </div>
+        </a>
+
+      </div>
+    </div>
+
+  </div><!-- /card -->
+
+  <p style="color:#5a4a2a;font-size:11px;margin-top:20px;letter-spacing:.15em;position:relative;z-index:10">
+    棋道 · AI围棋教学系统 · 本地运行版
+  </p>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = window.location.origin;
+let currentUser = localStorage.getItem('go_current_user') || '';
+
+// ── 初始化 ──
+(async function init() {
+  await loadUsers();
+  if (currentUser) selectUser(currentUser, false);
+})();
+
+async function loadUsers() {
+  try {
+    const res = await fetch(`${API}/api/users`);
+    const data = await res.json();
+    renderUserList(data.users || []);
+  } catch(e) {
+    document.getElementById('user-list').innerHTML =
+      '<span style="color:#c0392b;font-size:12px">⚠ 无法连接后端，请先启动 backend/app.py</span>';
+  }
+}
+
+function renderUserList(users) {
+  const el = document.getElementById('user-list');
+  if (!users.length) {
+    el.innerHTML = '<span style="color:#aaa;font-size:13px">暂无棋手，请创建</span>';
+    return;
+  }
+  el.innerHTML = users.map(u =>
+    `<span class="user-chip ${u===currentUser?'active':''}" onclick="selectUser('${u}')">`
+    + `<span>🎌</span><span>${u}</span></span>`
+  ).join('');
+}
+
+function selectUser(username, toast=true) {
+  currentUser = username;
+  localStorage.setItem('go_current_user', username);
+  // 刷新 chip 高亮
+  document.querySelectorAll('.user-chip').forEach(el => {
+    el.classList.toggle('active', el.querySelector('span:last-child').textContent === username);
+  });
+  // 显示当前用户栏 & 模式选择
+  document.getElementById('current-user-name').textContent = username;
+  document.getElementById('current-user-bar').classList.remove('hidden');
+  document.getElementById('section-modes').classList.remove('hidden');
+  loadUserLevel(username);
+  if(toast) showToast(`欢迎，${username}！`);
+}
+
+async function loadUserLevel(username) {
+  try {
+    const res = await fetch(`${API}/api/progress/${username}`);
+    const data = await res.json();
+    const content = data.content || '';
+    const lessonMatch = content.match(/第(\d+)课/);
+    const lesson = lessonMatch ? lessonMatch[1] : '1';
+    document.getElementById('user-level').textContent = `学习进度：第 ${lesson} 课`;
+  } catch(e) {}
+}
+
+async function createUser() {
+  const input = document.getElementById('new-username');
+  const name = input.value.trim();
+  if (!name || name.length < 2) { showToast('用户名至少2个字符'); return; }
+  try {
+    const res = await fetch(`${API}/api/users/login`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username: name})
+    });
+    if (!res.ok) throw new Error();
+    input.value = '';
+    await loadUsers();
+    selectUser(name);
+  } catch(e) {
+    showToast('创建失败，请检查后端是否启动');
+  }
+}
+
+function saveUser() {
+  if (currentUser) localStorage.setItem('go_current_user', currentUser);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
